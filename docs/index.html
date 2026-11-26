@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>在庫切れ・入荷アラート</title>
+  <meta name="description" content="指定した商品の在庫を定期的に確認し、在庫切れ・入荷・残りわずかを一覧で確認できる画面です。">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <h1>在庫切れ・入荷アラート</h1>
+      <p class="updated" id="updated">読み込み中…</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p class="banner" id="sample-banner" hidden>
+      表示中のデータは<strong>架空のサンプル</strong>です。商品名・店舗名・在庫数は実在のものではありません。
+    </p>
+    <p class="banner banner-warn" id="failure-banner" hidden></p>
+    <p class="banner" id="no-data" hidden>
+      まだ記録がありません。最初の確認が終わると、ここに在庫の状況が表示されます。
+    </p>
+    <p class="banner banner-warn" id="load-error" hidden>
+      データを読み込めませんでした。時間をおいて再読み込みしてください。
+    </p>
+
+    <section class="tiles" aria-label="現在のまとめ">
+      <div class="tile"><span class="tile-label">監視中の商品</span><span class="tile-value" id="tile-total">–</span></div>
+      <div class="tile"><span class="tile-label">在庫切れ</span><span class="tile-value" id="tile-out">–</span></div>
+      <div class="tile"><span class="tile-label">残りわずか</span><span class="tile-value" id="tile-low">–</span></div>
+    </section>
+
+    <section class="controls" aria-label="表示の切り替え">
+      <div class="chips" role="group" aria-label="商品のしぼり込み">
+        <button type="button" class="chip" data-filter="all" aria-pressed="true">すべて</button>
+        <button type="button" class="chip" data-filter="out" aria-pressed="false">在庫切れ</button>
+        <button type="button" class="chip" data-filter="low" aria-pressed="false">残りわずか</button>
+      </div>
+      <div class="controls-right">
+        <label class="period">
+          <span>期間</span>
+          <select id="period">
+            <option value="7">7日</option>
+            <option value="30" selected>30日</option>
+          </select>
+        </label>
+        <a class="button" href="data/history.csv" download="stock-history.csv">履歴をCSVで保存</a>
+      </div>
+    </section>
+
+    <section id="cards" class="cards" aria-live="polite"></section>
+    <p class="empty" id="empty" hidden>当てはまる商品はありません。</p>
+
+    <ul class="key" id="key" aria-label="帯の色の意味">
+      <li><i class="seg-ok"></i>在庫あり</li>
+      <li><i class="seg-low"></i>残りわずか</li>
+      <li><i class="seg-out"></i>在庫切れ</li>
+    </ul>
+
+    <section class="events" id="events" aria-labelledby="events-title">
+      <div class="events-head">
+        <h2 id="events-title">最近の出来事</h2>
+        <a class="button" href="data/events.csv" download="stock-events.csv">出来事をCSVで保存</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">日時</th><th scope="col">出来事</th><th scope="col">商品</th><th scope="col">在庫数</th></tr>
+          </thead>
+          <tbody id="events-body"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="events-empty" hidden>まだ出来事はありません。</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p id="credit"></p>
+      <p>在庫は決まった間隔で確認したもので、確認の合間の動きは反映されません。最新の情報は各店舗のページでご確認ください。</p>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+          integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"
+          crossorigin="anonymous"></script>
+  <script src="app.js"></script>
+</body>
+</html>

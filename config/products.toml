@@ -1,0 +1,26 @@
+# 監視する商品の一覧
+#
+# low_stock … 在庫がこの個数以下になったら「残りわずか」として通知します(全商品の基準)
+low_stock = 5
+
+# 1商品につき [[products]] を1つ書きます。
+#   id        … 履歴の管理に使う名前(半角の英小文字・数字・ハイフン)。あとから変えないでください
+#   name      … 画面と通知に出す商品名
+#   item_code … 「ストアID_商品コード」。商品ページのURLから作れます
+#               例: https://store.shopping.yahoo.co.jp/example-store/abc-123.html
+#                   → item_code = "example-store_abc-123"
+#   low_stock … この商品だけ基準を変えたいときに書きます(省略可)
+#
+# 店舗が在庫数を公開していない商品は、「在庫あり/在庫切れ」だけを見張ります。
+# 下は書き方の例です。実際に監視したい商品に書きかえてください。
+
+[[products]]
+id = "example-item"
+name = "監視する商品の例"
+item_code = "example-store_abc-123"
+
+# [[products]]
+# id = "example-item-2"
+# name = "基準を変える例(残り10個以下で通知)"
+# item_code = "example-store_def-456"
+# low_stock = 10

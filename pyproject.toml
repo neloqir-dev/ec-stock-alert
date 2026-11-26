@@ -1,0 +1,13 @@
+[project]
+name = "ec-stock-alert"
+version = "1.0.0"
+description = "指定した商品の在庫を定期的に確認し、在庫切れ・入荷・残りわずかを通知する"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
