@@ -119,7 +119,8 @@
 
   function buildCard(product, start, end) {
     var latest = product.latest;
-    var card = el("article", "card");
+    var card = el("article", "card level-" + LEVEL_CLASS[latest.level]);
+    card.dataset.id = product.id;
 
     var head = el("div", "card-head");
     head.appendChild(el("h2", "", product.name));
@@ -188,6 +189,20 @@
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       card.appendChild(link);
+    }
+    // デモ用のボタン(在庫数が分かる商品だけ)。画面の中だけで在庫を動かし、通知の見本を出す
+    if (latest.quantity !== null) {
+      var actions = el("div", "demo-actions");
+      var sell = el("button", "demo-button", "1個売れたことにする");
+      sell.type = "button";
+      sell.disabled = latest.quantity === 0;
+      sell.addEventListener("click", function () { demoChange(product, -1); });
+      var restock = el("button", "demo-button", "20個入荷したことにする");
+      restock.type = "button";
+      restock.addEventListener("click", function () { demoChange(product, 20); });
+      actions.appendChild(sell);
+      actions.appendChild(restock);
+      card.appendChild(actions);
     }
     return { card: card, canvas: canvas, points: points };
   }
@@ -279,6 +294,59 @@
     });
   }
 
+  var DEMO_LOW_STOCK = 5; // デモでの「残りわずか」の基準
+  var DEMO_MARKS = { "在庫切れ": "✕", "入荷": "○", "残りわずか": "△", "在庫回復": "↑" };
+
+  // 商品ごとの「残りわずか」の基準は、これまでの記録から読み取る(記録になければ初期値を使う)
+  function thresholdOf(product) {
+    var seen = product.history.filter(function (row) { return row.level === "残りわずか" && row.quantity !== null; })
+      .map(function (row) { return row.quantity; });
+    return seen.length ? Math.max.apply(null, seen) : DEMO_LOW_STOCK;
+  }
+
+  function levelFor(quantity, threshold) {
+    return quantity === 0 ? "在庫切れ" : quantity <= threshold ? "残りわずか" : "在庫あり";
+  }
+
+  function pad2(n) { return ("0" + n).slice(-2); }
+
+  function stamp(ms) {
+    var d = new Date(ms + 9 * 60 * 60 * 1000);
+    return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate()) +
+      " " + pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes());
+  }
+
+  // デモ:在庫を動かして、次の見回りで見つかった、という状況を画面の中で再現する
+  function demoChange(product, delta) {
+    var before = product.latest;
+    var quantity = Math.max(before.quantity + delta, 0);
+    var level = levelFor(quantity, thresholdOf(product));
+    state.now += 3 * 60 * 60 * 1000;
+    var row = {
+      at: stamp(state.now), time: state.now, id: product.id, name: product.name,
+      level: level, quantity: quantity, shop: before.shop, url: before.url
+    };
+    product.history.push(row);
+    product.latest = row;
+    if (level !== before.level) product.since = row;
+
+    var kind = null;
+    if (level !== before.level) {
+      kind = level === "在庫切れ" ? "在庫切れ" : before.level === "在庫切れ" ? "入荷"
+        : level === "残りわずか" ? "残りわずか" : "在庫回復";
+    }
+    renderSummary(state.meta);
+    render();
+    document.dispatchEvent(new CustomEvent("stock:changed", { detail: {
+      id: product.id,
+      kind: kind,
+      text: kind
+        ? DEMO_MARKS[kind] + " " + kind + " " + product.name +
+          (kind === "在庫切れ" ? "(前回 残り" + before.quantity + "個)" : ":残り" + quantity + "個(前回 残り" + before.quantity + "個)")
+        : ""
+    } }));
+  }
+
   function matchesFilter(product) {
     if (state.filter === "out") return product.latest.level === "在庫切れ";
     if (state.filter === "low") return product.latest.level === "残りわずか";
@@ -329,6 +397,7 @@
   }
 
   function renderSummary(meta) {
+    state.meta = meta;
     setTile("tile-total", state.products.length);
     setTile("tile-out", countLevel("在庫切れ"));
     setTile("tile-low", countLevel("残りわずか"));
@@ -346,10 +415,10 @@
   }
 
   function bindControls() {
-    document.querySelectorAll(".chip").forEach(function (chip) {
+    document.querySelectorAll(".chip[data-filter]").forEach(function (chip) {
       chip.addEventListener("click", function () {
         state.filter = chip.dataset.filter;
-        document.querySelectorAll(".chip").forEach(function (other) {
+        document.querySelectorAll(".chip[data-filter]").forEach(function (other) {
           other.setAttribute("aria-pressed", String(other === chip));
         });
         render();
@@ -393,6 +462,7 @@
     renderEvents(toObjects(results[1]));
     bindControls();
     render();
+    document.dispatchEvent(new CustomEvent("app:ready"));
   }).catch(function (error) {
     console.error(error);
     document.getElementById("updated").textContent = "";

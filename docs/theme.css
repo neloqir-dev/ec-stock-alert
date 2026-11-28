@@ -1,0 +1,132 @@
+/* 見た目の題材:倉庫の棚札と、状態を知らせる表示灯 */
+:root {
+  --bg: #e4e6e8;
+  --surface: #ffffff;
+  --ink: #1b1b1b;
+  --muted: #55595f;
+  --line: #c9cdd2;
+  --accent: #19a35b;
+  --accent-soft: #dcf5e7;
+  --low: #b36b00;
+  --low-soft: #ffeecb;
+  --out: #e03131;
+  --out-bg: #ffe3e3;
+  --out-ink: #b02525;
+  --warn-bg: #fff3bf;
+  --warn-ink: #5c4a00;
+  --safety: #ffcc00;
+  color-scheme: light;
+}
+
+body { font-family: "M PLUS 1p", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; }
+
+/* 黒い看板に、黄色と黒の警戒しま */
+.plate { background: var(--ink); color: #fff; padding: 20px 0 22px; position: relative; }
+.plate::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: 0; height: 10px;
+  background: repeating-linear-gradient(-45deg, var(--safety) 0 14px, var(--ink) 14px 28px);
+}
+.plate h1 { margin: 0; font-size: 1.5rem; font-weight: 900; letter-spacing: 0.06em; }
+.plate .updated { margin: 4px 0 0; color: #b9bdc2; font-size: 0.85rem; }
+
+main.wrap { padding-top: 22px; }
+.banner { border-radius: 0; background: var(--warn-bg); color: var(--warn-ink); border-left: 8px solid var(--safety); }
+
+/* 見回りの進行表示 */
+.patrol {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 14px;
+  background: var(--ink);
+  color: #fff;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+.patrol-lamp { width: 18px; height: 18px; border-radius: 50%; background: #4a4d52; box-shadow: 0 0 0 3px #2c2e31; }
+.patrol-lamp.is-on { background: var(--safety); box-shadow: 0 0 0 3px #2c2e31, 0 0 14px 2px var(--safety); }
+.patrol-lamp.is-done { background: var(--accent); box-shadow: 0 0 0 3px #2c2e31, 0 0 10px 1px var(--accent); }
+.patrol-text { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.patrol-button {
+  font: inherit; font-size: 0.85rem; font-weight: 700;
+  min-height: 40px; padding: 0 14px;
+  background: var(--safety); color: var(--ink);
+  border: 0; cursor: pointer;
+}
+.patrol-button:disabled { opacity: 0.5; cursor: wait; }
+.patrol-button:focus-visible, .demo-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.patrol-note { grid-column: 1 / -1; margin: 4px 0 0; font-size: 0.78rem; color: #b9bdc2; }
+
+.tile { border-radius: 0; border: 0; border-left: 8px solid var(--ink); }
+.tile-value { font-family: "Oswald", "M PLUS 1p", sans-serif; font-weight: 600; font-size: 2rem; }
+.tile-value small { font-family: "M PLUS 1p", sans-serif; }
+
+.chip, .button, select { border-radius: 0; border: 2px solid var(--ink); font-weight: 700; }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--safety); }
+.button { color: var(--ink); background: var(--safety); border-color: var(--ink); }
+
+/* 商品カードは棚札:左に太い色の帯、角は落とさない */
+.card { border-radius: 0; border: 0; border-left: 14px solid var(--accent); padding: 16px 16px 14px; position: relative; }
+.card.level-low { border-left-color: #f59f00; }
+.card.level-out {
+  border-left-color: transparent;
+  border-image: repeating-linear-gradient(-45deg, var(--out) 0 10px, var(--ink) 10px 20px) 1;
+  border-left-width: 14px;
+  border-left-style: solid;
+}
+.card h2 { font-weight: 900; font-size: 1.05rem; }
+.card.is-checking { outline: 4px solid var(--safety); outline-offset: -4px; }
+.card.is-changed { animation: flash 0.9s ease-out; }
+@keyframes flash { 0% { background: var(--safety); } 100% { background: var(--surface); } }
+
+.badge { border-radius: 0; font-weight: 900; padding: 3px 10px; }
+.badge-in { background: var(--accent); color: #fff; }
+.badge-low { background: #f59f00; color: var(--ink); }
+.badge-out { background: var(--out); color: #fff; }
+
+.price { font-family: "Oswald", "M PLUS 1p", sans-serif; font-weight: 600; font-size: 2.3rem; }
+.price small { font-family: "M PLUS 1p", sans-serif; font-weight: 700; }
+
+.timeline { border-radius: 0; height: 16px; background: #d5d8dc; }
+.seg-ok { background: var(--accent); }
+.seg-low { background: #f59f00; }
+.seg-out { background: var(--out); opacity: 1; }
+
+.demo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 2px dashed var(--line); }
+.demo-button {
+  font: inherit; font-size: 0.85rem; font-weight: 700;
+  min-height: 40px; padding: 0 12px;
+  background: #fff; color: var(--ink);
+  border: 2px solid var(--ink); cursor: pointer;
+}
+.demo-button:hover:not(:disabled) { background: var(--safety); }
+.demo-button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.key i { border-radius: 0; }
+.table-wrap { border-radius: 0; border: 0; border-top: 4px solid var(--ink); }
+.kind-low { color: var(--low); }
+.kind-out { color: var(--out); }
+.kind-in { color: var(--accent); }
+
+/* 通知の見本:画面の右下に積み重なる */
+.toasts { position: fixed; right: 16px; bottom: 16px; left: 16px; display: grid; gap: 8px; justify-items: end; z-index: 10; pointer-events: none; }
+.toast {
+  max-width: 420px;
+  background: var(--ink);
+  color: #fff;
+  padding: 12px 16px;
+  border-left: 8px solid var(--safety);
+  font-size: 0.9rem;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  animation: toast-in 0.25s ease-out;
+}
+.toast strong { display: block; font-size: 0.75rem; color: var(--safety); margin-bottom: 2px; }
+.toast.is-quiet { border-left-color: #6b7075; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.site-footer { background: var(--ink); color: #b9bdc2; border: 0; margin-top: 24px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card.is-changed, .toast { animation: none; }
+}
