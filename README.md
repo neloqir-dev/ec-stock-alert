@@ -182,8 +182,8 @@ pytest
 
 「自社の商品で使いたい」「自店舗の在庫が減ったら知らせてほしい」「通知先をメールやLINEにしたい」といったご相談を承ります。
 
-- 連絡先: `(ここに連絡先を記載)`
-- クラウドソーシングのプロフィール: `(ここにURLを記載)`
+- 連絡先: [info@neloqir.com](mailto:info@neloqir.com)
+- ほかの作品: [https://neloqir-dev.github.io/](https://neloqir-dev.github.io/)
 
 ## ライセンス
 
