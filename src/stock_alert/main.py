@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import notify, sample_source, yahoo
+from . import notify, sample_source, sheets, yahoo
 from .config import Product, load_products
 from .retry import describe_error
 from .stock import (
@@ -129,6 +129,31 @@ def apply(
     return new_rows, events
 
 
+def sheet_tabs(history: list[Row], events: list[Event]) -> list[dict]:
+    """スプレッドシートに書き出す内容:今の在庫、在庫の履歴、通知した出来事。"""
+    count = lambda q: "" if q is None else q  # noqa: E731
+    rows = sorted(history, key=lambda r: (r.at, r.product_id))
+    current = sorted(latest_rows(history).values(), key=lambda r: r.product_id)
+    return [
+        sheets.tab(
+            "現在の在庫",
+            ["商品名", "状態", "在庫数", "この状態になった日時", "店舗名", "商品URL"],
+            [[r.product_name, r.level, count(r.quantity), r.at, r.shop_name, r.url] for r in current],
+        ),
+        sheets.tab(
+            "在庫の履歴",
+            ["日時", "商品名", "状態", "在庫数", "店舗名"],
+            [[r.at, r.product_name, r.level, count(r.quantity), r.shop_name] for r in rows],
+        ),
+        sheets.tab(
+            "出来事",
+            ["日時", "商品名", "出来事", "前の在庫数", "今の在庫数"],
+            [[e.at, e.product_name, e.kind, count(e.before_quantity), count(e.after_quantity)]
+             for e in sorted(events, key=lambda e: (e.at, e.product_id))],
+        ),
+    ]
+
+
 def run(args: argparse.Namespace) -> int:
     data_dir = Path(args.data_dir)
     history_path = data_dir / "history.csv"
@@ -192,6 +217,10 @@ def run(args: argparse.Namespace) -> int:
             discord_url=os.environ.get("DISCORD_WEBHOOK_URL", ""),
         )
 
+    # スプレッドシートへの書き出し(設定してある場合だけ)。確認のみの実行では送らない
+    if not args.dry_run and sheets.push_if_configured(sheet_tabs(history + new_rows, past_events + events)):
+        notify_failed.append("スプレッドシート")
+
     append_run_log(
         data_dir / "run_log.csv",
         {
@@ -200,7 +229,7 @@ def run(args: argparse.Namespace) -> int:
             "成功": str(len(snapshots)),
             "失敗": str(len(failures)),
             "変化": str(len(events)),
-            "メモ": "通知失敗: " + "・".join(notify_failed) if notify_failed else "",
+            "メモ": "送信失敗: " + "・".join(notify_failed) if notify_failed else "",
         },
     )
     log.info("完了: 成功 %s件 / 失敗 %s件 / 変化 %s件", len(snapshots), len(failures), len(events))

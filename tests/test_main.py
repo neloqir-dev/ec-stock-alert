@@ -141,3 +141,28 @@ def test_missing_app_id_fails_without_touching_data(tmp_path, monkeypatch):
     code = app.main(["--source", "yahoo", "--data-dir", str(tmp_path / "data"), "--dry-run"])
     assert code == 1
     assert not (tmp_path / "data" / "history.csv").exists()
+
+
+def test_stock_is_pushed_to_the_spreadsheet_when_configured(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setenv("SHEETS_WEBHOOK_URL", "https://script.example/exec")
+    monkeypatch.setenv("SHEETS_TOKEN", "TOKEN")
+    monkeypatch.delenv("SLACK_WEBHOOK_URL", raising=False)
+    monkeypatch.delenv("DISCORD_WEBHOOK_URL", raising=False)
+    monkeypatch.setattr(app.sheets, "http_post_json", lambda url, payload: sent.append(payload) or {"ok": True})
+
+    for hour in range(0, 24, 3):
+        assert app.main(["--source", "sample", "--data-dir", str(tmp_path), "--now", f"2026-01-01 {hour:02d}:00"]) == 0
+
+    current, history, events = sent[-1]["tabs"]
+    assert [t["name"] for t in sent[-1]["tabs"]] == ["現在の在庫", "在庫の履歴", "出来事"]
+    assert current["rows"][0] == ["商品名", "状態", "在庫数", "この状態になった日時", "店舗名", "商品URL"]
+    assert len(current["rows"]) == 1 + 6
+    assert len(history["rows"]) - 1 == len(read_history(tmp_path / "history.csv"))
+    assert len(events["rows"]) - 1 == len(read_events(tmp_path / "events.csv"))
+    hidden = [row for row in current["rows"][1:] if "ドッグフード" in row[0]][0]
+    assert hidden[2] == ""  # 在庫数が非公開の商品は、空欄で送る
+
+    sent.clear()
+    app.main(["--source", "sample", "--data-dir", str(tmp_path), "--now", "2026-01-02 00:00", "--dry-run"])
+    assert sent == []
