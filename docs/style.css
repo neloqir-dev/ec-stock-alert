@@ -187,11 +187,11 @@ main.wrap { padding: 1rem 0 2.5rem; }
 .qty { white-space: nowrap; }
 .qty b { font-family: var(--num); font-weight: 600; font-size: 1.125rem; margin-right: 0.1rem; }
 .is-low .qty b, .is-out .qty b { font-size: 1.5rem; }
-.qty small { display: block; font-size: 0.6875rem; color: var(--muted); }
+.qty small { display: block; font-size: 0.75rem; color: var(--muted); }
 .is-ok .qty small { display: inline; margin-left: 0.4rem; }
 .qty-none { font-size: 0.75rem; color: var(--muted); }
 .since { font-size: 0.8125rem; white-space: nowrap; }
-.since small { display: block; font-size: 0.6875rem; color: var(--muted); }
+.since small { display: block; font-size: 0.75rem; color: var(--muted); }
 .is-ok .since small { display: none; }
 
 .empty { padding: 1.25rem 0.75rem; color: var(--muted); }
@@ -210,12 +210,12 @@ main.wrap { padding: 1rem 0 2.5rem; }
 .seg-low { background: var(--low); }
 /* 在庫切れは、色に加えて縞でも見分けられるようにする */
 .seg-out { background: repeating-linear-gradient(-45deg, var(--out) 0 4px, #7d1812 4px 8px); }
-.strip-ends { display: flex; justify-content: space-between; margin-top: 0.2rem; font-size: 0.6875rem; color: var(--muted); }
+.strip-ends { display: flex; justify-content: space-between; margin-top: 0.2rem; font-size: 0.75rem; color: var(--muted); }
 
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 0.75rem; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); }
 .facts div { padding: 0.45rem 0.6rem; border-left: 1px solid var(--line); }
 .facts div:first-child { border-left: 0; padding-left: 0; }
-.facts dt { font-size: 0.6875rem; color: var(--muted); }
+.facts dt { font-size: 0.75rem; color: var(--muted); }
 .facts dd { font-weight: 700; }
 
 .chart-box { position: relative; height: 11rem; margin-top: 0.75rem; }
@@ -310,4 +310,10 @@ main.wrap { padding: 1rem 0 2.5rem; }
 
 @media (prefers-reduced-motion: reduce) {
   .patrol-lamp.is-on, .row.is-changed { animation: none; }
+}
+
+/* スマートフォンでは、押す部品・入力欄の高さを44px以上にそろえる */
+@media (max-width: 48rem) {
+  button, select, a.button,
+  input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]) { min-height: 2.75rem !important; }
 }

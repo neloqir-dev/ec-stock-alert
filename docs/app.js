@@ -16,7 +16,7 @@
   var LEVEL_CLASS = {};
   LEVEL_CLASS[Logic.OK] = "ok"; LEVEL_CLASS[Logic.LOW] = "low"; LEVEL_CLASS[Logic.OUT] = "out";
   var LEVEL_MARK = {};
-  LEVEL_MARK[Logic.OK] = "●"; LEVEL_MARK[Logic.LOW] = "▲"; LEVEL_MARK[Logic.OUT] = "✕";
+  LEVEL_MARK[Logic.OK] = "●"; LEVEL_MARK[Logic.LOW] = "△"; LEVEL_MARK[Logic.OUT] = "✕";
   var KIND_CLASS = { "在庫切れ": "out", "残りわずか": "low", "入荷": "ok", "在庫回復": "ok" };
 
   var state = {
@@ -143,7 +143,7 @@
       canvas.setAttribute("aria-label", product.name + " の在庫数の移り変わり。いまは " + product.latest.quantity + "個。");
       chartBox.appendChild(canvas);
       box.appendChild(chartBox);
-      box.appendChild(el("p", "detail-note", "階段の線が在庫数です。点線は「残りわずか」の基準で、線がこれを下回ると通知が届きます。"));
+      box.appendChild(el("p", "detail-note", "階段の線が在庫数です。点線は「残りわずか」の基準で、線がこの数以下になると通知が届きます。"));
     } else {
       box.appendChild(el("p", "detail-note", "この商品は、店舗が在庫数を公開していません。「在庫あり」か「在庫切れ」かだけを記録しています。"));
     }
@@ -228,12 +228,12 @@
           x: {
             type: "linear", min: start, max: state.now,
             grid: { display: false }, border: { color: line },
-            ticks: { color: muted, maxTicksLimit: 6, maxRotation: 0, font: { size: 11 }, callback: function (v) { return shortDate(v); } }
+            ticks: { color: muted, maxTicksLimit: 6, maxRotation: 0, font: { size: 12 }, callback: function (v) { return shortDate(v); } }
           },
           y: {
             beginAtZero: true, grace: "10%",
             grid: { color: line }, border: { display: false },
-            ticks: { color: muted, maxTicksLimit: 5, precision: 0, font: { size: 11 } }
+            ticks: { color: muted, maxTicksLimit: 5, precision: 0, font: { size: 12 } }
           }
         }
       }
