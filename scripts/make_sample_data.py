@@ -43,7 +43,10 @@ def main() -> None:
     write_events(sample_dir / "events.csv", events)
     (sample_dir / "meta.json").write_text(
         json.dumps(
-            {"mode": "sample", "updated_at": args.end, "ok": len(sample_source.CATALOG), "failed": []},
+            {
+                "mode": "sample", "updated_at": args.end, "ok": len(sample_source.CATALOG), "failed": [],
+                "thresholds": {item.product.id: item.product.low_stock for item in sample_source.CATALOG},
+            },
             ensure_ascii=False,
             indent=2,
         )

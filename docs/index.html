@@ -10,11 +10,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@400;700;900&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="theme.css">
 </head>
 <body>
   <header class="plate">
-    <div class="wrap">
+    <div class="wrap plate-top">
       <h1>在庫切れ・入荷アラート</h1>
       <p class="updated" id="updated">読み込み中…</p>
     </div>
@@ -36,71 +35,87 @@
       <span class="patrol-lamp" id="patrol-lamp" aria-hidden="true"></span>
       <p class="patrol-text" id="patrol-text">見回りの準備中</p>
       <button type="button" class="patrol-button" id="patrol-again">もう一度見回る</button>
-      <p class="patrol-note">見回りの様子を再現したデモです。カードのボタンで在庫を動かすと、通知の見本が出ます。</p>
+      <p class="patrol-note">見回りの様子を再現したデモです。商品を開いて在庫を動かすと、届く通知の見本が出ます。</p>
     </section>
 
-    <section class="tiles" aria-label="現在のまとめ">
-      <div class="tile"><span class="tile-label">監視中の商品</span><span class="tile-value" id="tile-total">–</span></div>
-      <div class="tile"><span class="tile-label">在庫切れ</span><span class="tile-value" id="tile-out">–</span></div>
-      <div class="tile"><span class="tile-label">残りわずか</span><span class="tile-value" id="tile-low">–</span></div>
-    </section>
-
-    <section class="controls" aria-label="表示の切り替え">
-      <div class="chips" role="group" aria-label="商品のしぼり込み">
-        <button type="button" class="chip" data-filter="all" aria-pressed="true">すべて</button>
-        <button type="button" class="chip" data-filter="out" aria-pressed="false">在庫切れ</button>
-        <button type="button" class="chip" data-filter="low" aria-pressed="false">残りわずか</button>
-      </div>
-      <div class="controls-right">
-        <label class="period">
-          <span>期間</span>
-          <select id="period">
-            <option value="7">7日</option>
-            <option value="30" selected>30日</option>
+    <div id="workspace" hidden>
+      <section class="toolbar" aria-label="商品をさがす">
+        <div class="search">
+          <label class="sr-only" for="search">商品名か店舗名でさがす</label>
+          <input id="search" type="search" placeholder="商品名か店舗名でさがす" autocomplete="off">
+        </div>
+        <div class="chips" role="group" aria-label="状態でしぼる">
+          <button type="button" class="chip" data-filter="all" aria-pressed="true">すべて<span class="chip-count" id="count-all"></span></button>
+          <button type="button" class="chip chip-out" data-filter="out" aria-pressed="false">在庫切れ<span class="chip-count" id="count-out"></span></button>
+          <button type="button" class="chip chip-low" data-filter="low" aria-pressed="false">残りわずか<span class="chip-count" id="count-low"></span></button>
+          <button type="button" class="chip chip-ok" data-filter="ok" aria-pressed="false">在庫あり<span class="chip-count" id="count-ok"></span></button>
+        </div>
+        <label class="sort">
+          <span>並べ方</span>
+          <select id="sort">
+            <option value="urgent" selected>急ぐ順</option>
+            <option value="few">残りの少ない順</option>
+            <option value="recent">変化の新しい順</option>
+            <option value="name">商品名の順</option>
           </select>
         </label>
-        <a class="button" href="data/history.csv" download="stock-history.csv">履歴をCSVで保存</a>
-      </div>
-    </section>
+      </section>
 
-    <section id="cards" class="cards" aria-live="polite"></section>
-    <p class="empty" id="empty" hidden>当てはまる商品はありません。</p>
+      <div class="split">
+        <section class="list" aria-labelledby="list-title">
+          <h2 class="sr-only" id="list-title">商品の一覧</h2>
+          <div class="list-head" aria-hidden="true">
+            <span>商品</span><span>状態</span><span>残り</span><span>いつから</span>
+          </div>
+          <ul class="rows" id="rows"></ul>
+          <p class="empty" id="empty" hidden>当てはまる商品はありません。さがす言葉か、しぼり込みを変えてください。</p>
+          <p class="legend">
+            <a class="button" href="data/history.csv" download="stock-history.csv">履歴をCSVで保存</a>
+            <span>在庫は3時間ごとに確かめたもので、確認の合間の動きは反映されません。</span>
+          </p>
+        </section>
 
-    <ul class="key" id="key" aria-label="帯の色の意味">
-      <li><i class="seg-ok"></i>在庫あり</li>
-      <li><i class="seg-low"></i>残りわずか</li>
-      <li><i class="seg-out"></i>在庫切れ</li>
-    </ul>
+        <aside class="side">
+          <section class="rules" aria-labelledby="rules-title">
+            <h2 id="rules-title">通知の決まり</h2>
+            <dl>
+              <div><dt>確かめる間隔</dt><dd>3時間ごと</dd></div>
+              <div><dt>通知するとき</dt><dd>「在庫切れ」「残りわずか」「入荷」「在庫回復」に変わったとき</dd></div>
+              <div><dt>通知しないとき</dt><dd>前回と同じ状態のとき。数が減っただけでは届きません</dd></div>
+              <div><dt>残りわずかの基準</dt><dd>商品ごとに決めます。一覧の「残り」の欄に出しています</dd></div>
+              <div><dt>通知先</dt><dd>Slack、Discord</dd></div>
+            </dl>
+            <p class="rules-note">設定はファイルで行います。デモの画面からは変更できません。</p>
+          </section>
 
-    <section class="events" id="events" aria-labelledby="events-title">
-      <div class="events-head">
-        <h2 id="events-title">最近の出来事</h2>
-        <a class="button" href="data/events.csv" download="stock-events.csv">出来事をCSVで保存</a>
+          <section class="events" id="events" aria-labelledby="events-title">
+            <div class="events-head">
+              <h2 id="events-title">最近の出来事</h2>
+              <a class="button" href="data/events.csv" download="stock-events.csv">CSVで保存</a>
+            </div>
+            <ol class="event-list" id="event-list"></ol>
+            <p class="empty" id="events-empty" hidden>まだ出来事はありません。</p>
+            <button type="button" class="more" id="events-more" hidden>もっと前の出来事も見る</button>
+          </section>
+        </aside>
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th scope="col">日時</th><th scope="col">出来事</th><th scope="col">商品</th><th scope="col">在庫数</th></tr>
-          </thead>
-          <tbody id="events-body"></tbody>
-        </table>
-      </div>
-      <p class="empty" id="events-empty" hidden>まだ出来事はありません。</p>
-    </section>
+    </div>
   </main>
 
   <footer class="site-footer">
     <div class="wrap">
       <p id="credit"></p>
-      <p>在庫は決まった間隔で確認したもので、確認の合間の動きは反映されません。最新の情報は各店舗のページでご確認ください。</p>
+      <p>最新の在庫は、各店舗のページでご確認ください。</p>
     </div>
   </footer>
 
+  <noscript><p class="banner">この画面は、JavaScriptを有効にすると表示されます。</p></noscript>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
           integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"
           crossorigin="anonymous"></script>
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
+  <script src="logic.js"></script>
   <script src="app.js"></script>
   <script src="demo.js"></script>
 </body>

@@ -57,10 +57,11 @@ def test_quantity_change_is_recorded_but_only_level_changes_notify():
 def test_sample_run_writes_all_files(tmp_path):
     code = app.main(["--source", "sample", "--data-dir", str(tmp_path), "--now", "2026-01-01 09:00", "--dry-run"])
     assert code == 0
-    assert len(read_history(tmp_path / "history.csv")) == 6
+    assert len(read_history(tmp_path / "history.csv")) == 12
     assert read_events(tmp_path / "events.csv") == []
     meta = json.loads((tmp_path / "meta.json").read_text(encoding="utf-8"))
     assert (meta["mode"], meta["updated_at"], meta["failed"]) == ("sample", "2026-01-01 09:00", [])
+    assert meta["thresholds"]["coffee-beans-1kg"] == 5 and meta["thresholds"]["dog-food-3kg"] is None
     assert (tmp_path / "run_log.csv").exists()
 
 
@@ -157,7 +158,7 @@ def test_stock_is_pushed_to_the_spreadsheet_when_configured(tmp_path, monkeypatc
     current, history, events = sent[-1]["tabs"]
     assert [t["name"] for t in sent[-1]["tabs"]] == ["現在の在庫", "在庫の履歴", "出来事"]
     assert current["rows"][0] == ["商品名", "状態", "在庫数", "この状態になった日時", "店舗名", "商品URL"]
-    assert len(current["rows"]) == 1 + 6
+    assert len(current["rows"]) == 1 + 12
     assert len(history["rows"]) - 1 == len(read_history(tmp_path / "history.csv"))
     assert len(events["rows"]) - 1 == len(read_events(tmp_path / "events.csv"))
     hidden = [row for row in current["rows"][1:] if "ドッグフード" in row[0]][0]

@@ -1,6 +1,8 @@
-// 一覧画面:data/history.csv・data/events.csv・data/meta.json を読み込んで表示する
+// 一覧画面:data/ の履歴・出来事・確認の記録を読み込んで表示する。
+// 計算と判断は logic.js にあり、ここは表示だけを受け持つ。
 (function () {
   "use strict";
+  var Logic = window.StockLogic;
 
   // Yahoo! JAPAN の規定のクレジット表示(改変しないこと)
   var YAHOO_CREDIT =
@@ -9,239 +11,202 @@
     "<!-- End Yahoo! JAPAN Web Services Attribution Snippet -->";
 
   var DAY = 24 * 60 * 60 * 1000;
-  var EVENTS_SHOWN = 15;
-  var LEVEL_CLASS = { "在庫あり": "ok", "残りわずか": "low", "在庫切れ": "out" };
-  var KIND_CLASS = { "在庫切れ": "kind-out", "残りわずか": "kind-low", "入荷": "kind-in", "在庫回復": "kind-in" };
+  var CHECK_INTERVAL = 3 * 60 * 60 * 1000;
+  var EVENTS_SHOWN = 8;
+  var LEVEL_CLASS = {};
+  LEVEL_CLASS[Logic.OK] = "ok"; LEVEL_CLASS[Logic.LOW] = "low"; LEVEL_CLASS[Logic.OUT] = "out";
+  var LEVEL_MARK = {};
+  LEVEL_MARK[Logic.OK] = "●"; LEVEL_MARK[Logic.LOW] = "▲"; LEVEL_MARK[Logic.OUT] = "✕";
+  var KIND_CLASS = { "在庫切れ": "out", "残りわずか": "low", "入荷": "ok", "在庫回復": "ok" };
 
-  var state = { products: [], filter: "all", period: 30, charts: [], now: 0 };
+  var state = {
+    products: [], events: [], meta: {},
+    filter: "all", query: "", sort: "urgent", period: 30,
+    open: null, allEvents: false, now: 0, chart: null
+  };
 
-  function parseCsv(text) {
-    var rows = [];
-    var row = [];
-    var field = "";
-    var quoted = false;
-    for (var i = 0; i < text.length; i++) {
-      var c = text[i];
-      if (quoted) {
-        if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-        else if (c === '"') { quoted = false; }
-        else { field += c; }
-      } else if (c === '"') {
-        quoted = true;
-      } else if (c === ",") {
-        row.push(field); field = "";
-      } else if (c === "\n" || c === "\r") {
-        if (c === "\r" && text[i + 1] === "\n") i++;
-        row.push(field); field = "";
-        if (row.length > 1 || row[0] !== "") rows.push(row);
-        row = [];
-      } else {
-        field += c;
-      }
-    }
-    if (field !== "" || row.length) { row.push(field); rows.push(row); }
-    return rows;
-  }
-
-  function toObjects(text) {
-    var rows = parseCsv(text.replace(/^﻿/, ""));
-    var head = rows.shift() || [];
-    return rows.map(function (r) {
-      var item = {};
-      head.forEach(function (name, i) { item[name] = r[i] || ""; });
-      return item;
-    });
-  }
-
-  // 「2026-11-26 12:00」(日本時間)を時刻に変える
-  function toTime(text) { return new Date(text.replace(" ", "T") + ":00+09:00").getTime(); }
-  function toCount(text) { return text === "" ? null : Number(text); }
-
-  function shortDateTime(text) {
-    var p = text.split(/[- :]/);
-    return Number(p[1]) + "/" + Number(p[2]) + " " + p[3] + ":" + p[4];
-  }
-
-  function shortDate(ms) {
-    var d = new Date(ms + 9 * 60 * 60 * 1000);
-    return (d.getUTCMonth() + 1) + "/" + d.getUTCDate();
-  }
-
-  function groupByProduct(records) {
-    var map = {};
-    var order = [];
-    records.forEach(function (r) {
-      var row = {
-        at: r["日時"], time: toTime(r["日時"]), id: r["商品ID"], name: r["商品名"], level: r["状態"],
-        quantity: toCount(r["在庫数"]), shop: r["店舗名"], url: r["商品URL"]
-      };
-      if (!map[row.id]) { map[row.id] = []; order.push(row.id); }
-      map[row.id].push(row);
-    });
-    return order.map(function (id) {
-      var history = map[id].sort(function (a, b) { return a.time - b.time; });
-      var latest = history[history.length - 1];
-      // 今の状態になった時点までさかのぼる
-      var since = latest;
-      for (var i = history.length - 1; i >= 0 && history[i].level === latest.level; i--) since = history[i];
-      return { id: id, name: latest.name, history: history, latest: latest, since: since };
-    });
-  }
-
+  function $(id) { return document.getElementById(id); }
   function el(tag, className, text) {
     var node = document.createElement(tag);
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
   }
-
   function isSafeUrl(url) { return /^https:\/\//.test(url); }
-
-  // 表示期間の中での、状態ごとの区間を作る
-  function segments(product, start, end) {
-    var result = [];
-    product.history.forEach(function (row, i) {
-      var next = product.history[i + 1];
-      var from = Math.max(row.time, start);
-      var to = Math.min(next ? next.time : end, end);
-      if (to <= from) return;
-      var last = result[result.length - 1];
-      if (last && last.level === row.level) { last.to = to; }
-      else { result.push({ level: row.level, from: from, to: to }); }
-    });
-    return result;
+  function shortDate(ms) {
+    var d = new Date(ms + 9 * 60 * 60 * 1000);
+    return (d.getUTCMonth() + 1) + "/" + d.getUTCDate();
   }
 
-  function hours(ms) {
-    var h = Math.round(ms / 3600000);
-    return h >= 48 ? Math.round(h / 24) + "日" : h + "時間";
+  // 状態は、色だけでなく、記号と言葉でも伝える
+  function levelNode(level) {
+    var node = el("span", "level level-" + LEVEL_CLASS[level]);
+    node.appendChild(el("span", "level-mark", LEVEL_MARK[level]));
+    node.appendChild(document.createTextNode(level));
+    return node;
   }
 
-  function buildCard(product, start, end) {
-    var latest = product.latest;
-    var card = el("article", "card level-" + LEVEL_CLASS[latest.level]);
-    card.dataset.id = product.id;
-
-    var head = el("div", "card-head");
-    head.appendChild(el("h2", "", product.name));
-    head.appendChild(el("span", "badge badge-" + (LEVEL_CLASS[latest.level] === "ok" ? "in" : LEVEL_CLASS[latest.level]), latest.level));
-    card.appendChild(head);
-
-    var priceRow = el("div", "price-row");
-    if (latest.quantity !== null) {
-      var count = el("span", "price", "残り " + latest.quantity.toLocaleString("ja-JP"));
-      count.appendChild(el("small", "", "個"));
-      priceRow.appendChild(count);
-    } else {
-      priceRow.appendChild(el("span", "price", latest.level));
+  function quantityNode(product) {
+    var node = el("span", "qty");
+    if (product.latest.quantity === null) {
+      node.appendChild(el("span", "qty-none", "数は非公開"));
+      return node;
     }
-    priceRow.appendChild(el("span", "since", shortDateTime(product.since.at) + " から" + latest.level));
-    card.appendChild(priceRow);
+    node.appendChild(el("b", "", product.latest.quantity.toLocaleString("ja-JP")));
+    node.appendChild(document.createTextNode("個"));
+    node.appendChild(el("small", "", product.threshold === null ? "基準なし" : "基準 " + product.threshold + "個以下"));
+    return node;
+  }
 
-    var segs = segments(product, start, end);
-    var outTime = segs.filter(function (s) { return s.level === "在庫切れ"; })
-      .reduce(function (sum, s) { return sum + (s.to - s.from); }, 0);
-    var facts = el("ul", "facts");
-    if (latest.shop) facts.appendChild(el("li", "", "店舗 " + latest.shop));
-    facts.appendChild(el("li", "", "期間内の在庫切れ " + (outTime ? "計 " + hours(outTime) : "なし")));
-    if (latest.quantity === null) facts.appendChild(el("li", "", "在庫数は非公開"));
-    card.appendChild(facts);
+  // ---------- 一覧 ----------
+  function buildRow(product) {
+    var cls = LEVEL_CLASS[product.latest.level];
+    var isOpen = state.open === product.id;
+    var li = el("li", "row-item is-" + cls + (isOpen ? " is-open" : ""));
+    var button = el("button", "row");
+    button.type = "button";
+    button.dataset.id = product.id;
+    button.setAttribute("aria-expanded", String(isOpen));
 
-    var label = el("div", "timeline-label");
-    label.appendChild(el("span", "", shortDate(start)));
-    label.appendChild(el("span", "", "状態の移り変わり"));
-    label.appendChild(el("span", "", shortDate(end)));
-    card.appendChild(label);
+    var name = el("span", "row-name");
+    name.appendChild(el("span", "row-title", product.name));
+    name.appendChild(el("span", "row-shop", product.latest.shop));
+    button.appendChild(name);
+    button.appendChild(levelNode(product.latest.level));
+    button.appendChild(quantityNode(product));
+    var since = el("span", "since", Logic.shortDateTime(product.since.at));
+    since.appendChild(el("small", "", Logic.hours(state.now - product.since.time) + "前から"));
+    button.appendChild(since);
 
-    var bar = el("div", "timeline");
-    bar.setAttribute("role", "img");
-    bar.setAttribute("aria-label", "状態の移り変わり。" + segs.map(function (s) {
-      return shortDate(s.from) + "から" + s.level;
-    }).join("、"));
-    var covered = segs.length ? segs[0].from : end;
-    if (covered > start) {
-      var blank = el("span", "");
-      blank.style.flex = String(covered - start);
-      bar.appendChild(blank);
-    }
-    segs.forEach(function (s) {
-      var part = el("span", "seg-" + LEVEL_CLASS[s.level]);
-      part.style.flex = String(s.to - s.from);
-      part.title = shortDate(s.from) + " から " + s.level;
-      bar.appendChild(part);
+    button.addEventListener("click", function () {
+      state.open = isOpen ? null : product.id;
+      render();
     });
-    card.appendChild(bar);
+    li.appendChild(button);
+    if (isOpen) li.appendChild(buildDetail(product));
+    return li;
+  }
 
-    var points = chartPoints(product, start, end);
-    var canvas = null;
+  function buildDetail(product) {
+    var start = state.now - state.period * DAY;
+    var box = el("div", "detail");
+
+    var period = el("div", "period");
+    period.setAttribute("role", "group");
+    period.setAttribute("aria-label", "表示する期間");
+    [7, 30].forEach(function (days) {
+      var b = el("button", "", days + "日");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(state.period === days));
+      b.addEventListener("click", function () { state.period = days; render(); });
+      period.appendChild(b);
+    });
+    box.appendChild(period);
+
+    // 状態の移り変わりの帯
+    var strip = el("div", "strip");
+    var parts = Logic.segments(product, start, state.now);
+    var total = state.now - start;
+    parts.forEach(function (part) {
+      var seg = el("span", "seg seg-" + LEVEL_CLASS[part.level]);
+      seg.style.width = ((part.to - part.from) / total * 100) + "%";
+      strip.appendChild(seg);
+    });
+    strip.setAttribute("role", "img");
+    strip.setAttribute("aria-label", "この" + state.period + "日間の状態の移り変わり。在庫切れの合計は " +
+      Logic.hours(Logic.outTime(product, start, state.now)));
+    box.appendChild(strip);
+    var ends = el("div", "strip-ends");
+    ends.appendChild(el("span", "", shortDate(start)));
+    ends.appendChild(el("span", "", "最終確認 " + shortDate(state.now)));
+    box.appendChild(ends);
+
+    var facts = el("dl", "facts");
+    [
+      ["この" + state.period + "日間の在庫切れ", Logic.hours(Logic.outTime(product, start, state.now))],
+      ["残りわずかの基準", product.threshold === null ? "決めていません" : product.threshold + "個以下"],
+      ["最終確認", Logic.shortDateTime(Logic.stamp(state.now))]
+    ].forEach(function (item) {
+      var div = el("div");
+      div.appendChild(el("dt", "", item[0]));
+      div.appendChild(el("dd", "", item[1]));
+      facts.appendChild(div);
+    });
+    box.appendChild(facts);
+
+    var points = Logic.chartPoints(product, start, state.now);
     if (points.length) {
-      var box = el("div", "chart-box");
-      canvas = document.createElement("canvas");
+      var chartBox = el("div", "chart-box");
+      var canvas = document.createElement("canvas");
+      canvas.id = "chart";
       canvas.setAttribute("role", "img");
-      canvas.setAttribute("aria-label", product.name + " の在庫数の推移。現在は残り " + latest.quantity + "個。");
-      box.appendChild(canvas);
-      card.appendChild(box);
+      canvas.setAttribute("aria-label", product.name + " の在庫数の移り変わり。いまは " + product.latest.quantity + "個。");
+      chartBox.appendChild(canvas);
+      box.appendChild(chartBox);
+      box.appendChild(el("p", "detail-note", "階段の線が在庫数です。点線は「残りわずか」の基準で、線がこれを下回ると通知が届きます。"));
+    } else {
+      box.appendChild(el("p", "detail-note", "この商品は、店舗が在庫数を公開していません。「在庫あり」か「在庫切れ」かだけを記録しています。"));
     }
 
-    if (isSafeUrl(latest.url)) {
-      var link = el("a", "card-link", "店舗の商品ページを開く");
-      link.href = latest.url;
+    // デモ:在庫を動かす
+    var demo = el("div", "demo");
+    demo.appendChild(el("p", "demo-title", "在庫を動かしてみる(デモ)"));
+    if (product.latest.quantity === null) {
+      demo.appendChild(el("p", "detail-note", "在庫数が非公開の商品は、デモでは動かせません。"));
+    } else {
+      [[-1, "1個売れた"], [-5, "5個売れた"], [20, "20個入荷した"]].forEach(function (item) {
+        var b = el("button", "demo-button", item[1]);
+        b.type = "button";
+        b.addEventListener("click", function () { demoChange(product, item[0]); });
+        demo.appendChild(b);
+      });
+      demo.appendChild(el("p", "detail-note", "次の見回りで見つかった、という状況を画面の中だけで再現します。状態が変わったときだけ、右下に通知の見本が出ます。"));
+    }
+    box.appendChild(demo);
+
+    if (isSafeUrl(product.latest.url)) {
+      var link = el("a", "detail-link", "店舗の商品ページを開く");
+      link.href = product.latest.url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      card.appendChild(link);
+      box.appendChild(link);
     }
-    // デモ用のボタン(在庫数が分かる商品だけ)。画面の中だけで在庫を動かし、通知の見本を出す
-    if (latest.quantity !== null) {
-      var actions = el("div", "demo-actions");
-      var sell = el("button", "demo-button", "1個売れたことにする");
-      sell.type = "button";
-      sell.disabled = latest.quantity === 0;
-      sell.addEventListener("click", function () { demoChange(product, -1); });
-      var restock = el("button", "demo-button", "20個入荷したことにする");
-      restock.type = "button";
-      restock.addEventListener("click", function () { demoChange(product, 20); });
-      actions.appendChild(sell);
-      actions.appendChild(restock);
-      card.appendChild(actions);
-    }
-    return { card: card, canvas: canvas, points: points };
+    return box;
   }
 
-  // 在庫数の折れ線用の点。数量を公開していない商品は空になる
-  function chartPoints(product, start, end) {
-    var points = [];
-    product.history.forEach(function (row, i) {
-      if (row.quantity === null) return;
-      var next = product.history[i + 1];
-      if ((next ? next.time : end) <= start) return;
-      points.push({ x: Math.max(row.time, start), y: row.quantity, at: row.at });
-    });
-    if (points.length) points.push({ x: end, y: points[points.length - 1].y, at: null });
-    return points;
-  }
-
-  function drawChart(canvas, points, start, end) {
-    if (!window.Chart || !canvas) return null;
+  function drawChart(product) {
+    if (state.chart) { state.chart.destroy(); state.chart = null; }
+    var canvas = $("chart");
+    if (!canvas || !window.Chart) return;
+    var start = state.now - state.period * DAY;
+    var points = Logic.chartPoints(product, start, state.now);
     var css = getComputedStyle(document.documentElement);
-    var accent = css.getPropertyValue("--accent").trim();
+    var ink = css.getPropertyValue("--ink").trim();
     var muted = css.getPropertyValue("--muted").trim();
     var line = css.getPropertyValue("--line").trim();
-
-    return new Chart(canvas, {
+    var low = css.getPropertyValue("--low").trim();
+    var datasets = [{
+      data: points.map(function (p) { return { x: p.x, y: p.y }; }),
+      stepped: true,
+      borderColor: ink,
+      borderWidth: 2,
+      pointRadius: 0,
+      pointHoverRadius: 4,
+      pointHitRadius: 10
+    }];
+    if (product.threshold !== null) {
+      datasets.push({
+        data: [{ x: start, y: product.threshold }, { x: state.now, y: product.threshold }],
+        borderColor: low,
+        borderWidth: 1.5,
+        borderDash: [6, 4],
+        pointRadius: 0,
+        pointHitRadius: 0
+      });
+    }
+    state.chart = new Chart(canvas, {
       type: "line",
-      data: {
-        datasets: [{
-          data: points,
-          stepped: true,
-          borderColor: accent,
-          backgroundColor: accent + "22",
-          fill: true,
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-          pointBackgroundColor: accent
-        }]
-      },
+      data: { datasets: datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -252,183 +217,105 @@
           legend: { display: false },
           tooltip: {
             displayColors: false,
+            filter: function (item) { return item.datasetIndex === 0; },
             callbacks: {
-              title: function (items) {
-                var p = items[0].raw;
-                return p.at ? shortDateTime(p.at) : "最後の確認時点";
-              },
-              label: function (item) { return "残り " + item.raw.y.toLocaleString("ja-JP") + "個"; }
+              title: function (items) { return items.length ? Logic.shortDateTime(Logic.stamp(items[0].parsed.x)) : ""; },
+              label: function (item) { return "残り " + item.parsed.y + "個"; }
             }
           }
         },
         scales: {
           x: {
-            type: "linear",
-            min: start,
-            max: end,
-            grid: { display: false },
-            border: { color: line },
-            ticks: {
-              color: muted,
-              maxRotation: 0,
-              font: { size: 11 },
-              stepSize: state.period > 7 ? 5 * DAY : DAY,
-              callback: function (v) { return shortDate(v); }
-            }
+            type: "linear", min: start, max: state.now,
+            grid: { display: false }, border: { color: line },
+            ticks: { color: muted, maxTicksLimit: 6, maxRotation: 0, font: { size: 11 }, callback: function (v) { return shortDate(v); } }
           },
           y: {
-            beginAtZero: true,
-            grace: "10%",
-            grid: { color: line },
-            border: { display: false },
-            ticks: {
-              color: muted,
-              maxTicksLimit: 5,
-              precision: 0,
-              font: { size: 11 },
-              callback: function (v) { return v + "個"; }
-            }
+            beginAtZero: true, grace: "10%",
+            grid: { color: line }, border: { display: false },
+            ticks: { color: muted, maxTicksLimit: 5, precision: 0, font: { size: 11 } }
           }
         }
       }
     });
   }
 
-  var DEMO_LOW_STOCK = 5; // デモでの「残りわずか」の基準
-  var DEMO_MARKS = { "在庫切れ": "✕", "入荷": "○", "残りわずか": "△", "在庫回復": "↑" };
-
-  // 商品ごとの「残りわずか」の基準は、これまでの記録から読み取る(記録になければ初期値を使う)
-  function thresholdOf(product) {
-    var seen = product.history.filter(function (row) { return row.level === "残りわずか" && row.quantity !== null; })
-      .map(function (row) { return row.quantity; });
-    return seen.length ? Math.max.apply(null, seen) : DEMO_LOW_STOCK;
-  }
-
-  function levelFor(quantity, threshold) {
-    return quantity === 0 ? "在庫切れ" : quantity <= threshold ? "残りわずか" : "在庫あり";
-  }
-
-  function pad2(n) { return ("0" + n).slice(-2); }
-
-  function stamp(ms) {
-    var d = new Date(ms + 9 * 60 * 60 * 1000);
-    return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate()) +
-      " " + pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes());
-  }
-
-  // デモ:在庫を動かして、次の見回りで見つかった、という状況を画面の中で再現する
-  function demoChange(product, delta) {
-    var before = product.latest;
-    var quantity = Math.max(before.quantity + delta, 0);
-    var level = levelFor(quantity, thresholdOf(product));
-    state.now += 3 * 60 * 60 * 1000;
-    var row = {
-      at: stamp(state.now), time: state.now, id: product.id, name: product.name,
-      level: level, quantity: quantity, shop: before.shop, url: before.url
-    };
-    product.history.push(row);
-    product.latest = row;
-    if (level !== before.level) product.since = row;
-
-    var kind = null;
-    if (level !== before.level) {
-      kind = level === "在庫切れ" ? "在庫切れ" : before.level === "在庫切れ" ? "入荷"
-        : level === "残りわずか" ? "残りわずか" : "在庫回復";
-    }
-    renderSummary(state.meta);
-    render();
-    document.dispatchEvent(new CustomEvent("stock:changed", { detail: {
-      id: product.id,
-      kind: kind,
-      text: kind
-        ? DEMO_MARKS[kind] + " " + kind + " " + product.name +
-          (kind === "在庫切れ" ? "(前回 残り" + before.quantity + "個)" : ":残り" + quantity + "個(前回 残り" + before.quantity + "個)")
-        : ""
-    } }));
-  }
-
-  function matchesFilter(product) {
-    if (state.filter === "out") return product.latest.level === "在庫切れ";
-    if (state.filter === "low") return product.latest.level === "残りわずか";
-    return true;
-  }
-
   function render() {
-    state.charts.forEach(function (c) { if (c) c.destroy(); });
-    state.charts = [];
-    var end = state.now;
-    var start = end - state.period * DAY;
-    var container = document.getElementById("cards");
-    container.textContent = "";
-    var shown = state.products.filter(matchesFilter);
-    shown.forEach(function (product) {
-      var built = buildCard(product, start, end);
-      container.appendChild(built.card);
-      state.charts.push(drawChart(built.canvas, built.points, start, end));
+    var shown = Logic.sortProducts(Logic.filterProducts(state.products, state.filter, state.query), state.sort);
+    var rows = $("rows");
+    rows.textContent = "";
+    shown.forEach(function (product) { rows.appendChild(buildRow(product)); });
+    $("empty").hidden = shown.length > 0;
+    var open = shown.filter(function (p) { return p.id === state.open; })[0];
+    if (open) drawChart(open);
+    else if (state.chart) { state.chart.destroy(); state.chart = null; }
+  }
+
+  // ---------- 出来事 ----------
+  function renderEvents() {
+    var list = $("event-list");
+    list.textContent = "";
+    var sorted = state.events.slice().sort(function (a, b) { return a["日時"] < b["日時"] ? 1 : -1; });
+    (state.allEvents ? sorted.slice(0, 40) : sorted.slice(0, EVENTS_SHOWN)).forEach(function (event) {
+      var li = el("li", "event event-" + (KIND_CLASS[event["出来事"]] || "ok") + (event.demo ? " is-demo" : ""));
+      li.appendChild(el("time", "event-when", Logic.shortDateTime(event["日時"])));
+      var kind = el("span", "event-kind");
+      kind.appendChild(el("span", "level-mark", Logic.MARKS[event["出来事"]] || ""));
+      kind.appendChild(document.createTextNode(event["出来事"]));
+      li.appendChild(kind);
+      li.appendChild(el("span", "event-name", event["商品名"]));
+      li.appendChild(el("span", "event-change", Logic.changeText(event["前の在庫数"], event["今の在庫数"])));
+      list.appendChild(li);
     });
-    document.getElementById("empty").hidden = shown.length > 0;
+    $("events-empty").hidden = sorted.length > 0;
+    var more = $("events-more");
+    more.hidden = state.allEvents || sorted.length <= EVENTS_SHOWN;
   }
 
-  function countText(text) { return text === "" ? "–" : Number(text).toLocaleString("ja-JP") + "個"; }
-
-  function renderEvents(events) {
-    var body = document.getElementById("events-body");
-    var recent = events.slice().sort(function (a, b) { return a["日時"] < b["日時"] ? 1 : -1; }).slice(0, EVENTS_SHOWN);
-    recent.forEach(function (event) {
-      var tr = document.createElement("tr");
-      tr.appendChild(el("td", "when", shortDateTime(event["日時"])));
-      tr.appendChild(el("td", "kind " + (KIND_CLASS[event["出来事"]] || ""), event["出来事"]));
-      tr.appendChild(el("td", "", event["商品名"]));
-      tr.appendChild(el("td", "", countText(event["前の在庫数"]) + " → " + countText(event["今の在庫数"])));
-      body.appendChild(tr);
-    });
-    document.getElementById("events-empty").hidden = recent.length > 0;
-    document.querySelector(".table-wrap").hidden = recent.length === 0;
-  }
-
-  function setTile(id, count) {
-    var node = document.getElementById(id);
-    node.textContent = String(count);
-    node.appendChild(el("small", "", "件"));
-  }
-
-  function countLevel(level) {
-    return state.products.filter(function (p) { return p.latest.level === level; }).length;
-  }
-
-  function renderSummary(meta) {
-    state.meta = meta;
-    setTile("tile-total", state.products.length);
-    setTile("tile-out", countLevel("在庫切れ"));
-    setTile("tile-low", countLevel("残りわずか"));
-    document.getElementById("updated").textContent = meta.updated_at ? "最終確認 " + meta.updated_at : "";
-    document.getElementById("sample-banner").hidden = meta.mode !== "sample";
+  // ---------- まとめと操作 ----------
+  function renderSummary() {
+    var meta = state.meta;
+    var counts = Logic.counts(state.products);
+    Object.keys(counts).forEach(function (key) { $("count-" + key).textContent = String(counts[key]); });
+    $("updated").textContent = meta.updated_at ? "最終確認 " + Logic.shortDateTime(Logic.stamp(state.now)) + "(3時間ごとに確認)" : "";
+    $("sample-banner").hidden = meta.mode !== "sample";
     if (meta.failed && meta.failed.length) {
-      var banner = document.getElementById("failure-banner");
+      var banner = $("failure-banner");
       banner.textContent = "前回の確認で " + meta.failed.length + "件の商品を確認できませんでした:" +
         meta.failed.map(function (f) { return f.name; }).join("、");
       banner.hidden = false;
     }
-    if (meta.mode === "yahoo") {
-      document.getElementById("credit").innerHTML = YAHOO_CREDIT;
+    if (meta.mode === "yahoo") $("credit").innerHTML = YAHOO_CREDIT;
+  }
+
+  function demoChange(product, delta) {
+    state.now += CHECK_INTERVAL;
+    var result = Logic.demoChange(product, delta, state.now);
+    if (result.kind) {
+      state.events.push({
+        "日時": result.at, "商品ID": product.id, "商品名": product.name, "出来事": result.kind,
+        "前の在庫数": String(result.before), "今の在庫数": String(result.after), demo: true
+      });
     }
+    renderSummary();
+    renderEvents();
+    render();
+    document.dispatchEvent(new CustomEvent("stock:changed", { detail: { id: product.id, kind: result.kind, text: result.text } }));
   }
 
   function bindControls() {
-    document.querySelectorAll(".chip[data-filter]").forEach(function (chip) {
+    Array.prototype.forEach.call(document.querySelectorAll(".chip[data-filter]"), function (chip) {
       chip.addEventListener("click", function () {
         state.filter = chip.dataset.filter;
-        document.querySelectorAll(".chip[data-filter]").forEach(function (other) {
+        Array.prototype.forEach.call(document.querySelectorAll(".chip[data-filter]"), function (other) {
           other.setAttribute("aria-pressed", String(other === chip));
         });
         render();
       });
     });
-    document.getElementById("period").addEventListener("change", function (event) {
-      state.period = Number(event.target.value);
-      render();
-    });
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+    $("search").addEventListener("input", function (event) { state.query = event.target.value; render(); });
+    $("sort").addEventListener("change", function (event) { state.sort = event.target.value; render(); });
+    $("events-more").addEventListener("click", function () { state.allEvents = true; renderEvents(); });
   }
 
   function fetchText(path) {
@@ -444,28 +331,30 @@
     fetchText("data/events.csv"),
     fetch("data/meta.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; })
   ]).then(function (results) {
-    var meta = results[2];
-    var rank = { "在庫切れ": 0, "残りわずか": 1, "在庫あり": 2 };
-    state.products = groupByProduct(toObjects(results[0])).sort(function (a, b) {
-      return rank[a.latest.level] - rank[b.latest.level];
-    });
+    state.meta = results[2] || {};
+    state.products = Logic.groupByProduct(Logic.toObjects(results[0]), state.meta.thresholds);
+    state.events = Logic.toObjects(results[1]);
     if (!state.products.length) {
-      document.getElementById("updated").textContent = "";
-      document.getElementById("no-data").hidden = false;
-      document.querySelectorAll(".tiles, .controls, .key, .events").forEach(function (node) { node.hidden = true; });
+      $("updated").textContent = "";
+      $("no-data").hidden = false;
       return;
     }
     // 帯とグラフの右端は「最後に確認した時刻」にそろえる
     var lastRow = Math.max.apply(null, state.products.map(function (p) { return p.latest.time; }));
-    state.now = meta.updated_at ? Math.max(toTime(meta.updated_at), lastRow) : lastRow;
-    renderSummary(meta);
-    renderEvents(toObjects(results[1]));
+    state.now = state.meta.updated_at ? Math.max(Logic.toTime(state.meta.updated_at), lastRow) : lastRow;
+    // いちばん急ぐ商品を、最初から開いておく
+    var first = Logic.sortProducts(state.products, "urgent")[0];
+    if (first && first.latest.level !== Logic.OK) state.open = first.id;
+
+    $("workspace").hidden = false;
+    renderSummary();
+    renderEvents();
     bindControls();
     render();
     document.dispatchEvent(new CustomEvent("app:ready"));
   }).catch(function (error) {
     console.error(error);
-    document.getElementById("updated").textContent = "";
-    document.getElementById("load-error").hidden = false;
+    $("updated").textContent = "";
+    $("load-error").hidden = false;
   });
 })();

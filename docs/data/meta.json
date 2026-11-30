@@ -1,6 +1,20 @@
 {
   "mode": "sample",
-  "updated_at": "2026-11-26 12:00",
-  "ok": 6,
-  "failed": []
+  "updated_at": "2026-11-30 12:00",
+  "ok": 12,
+  "failed": [],
+  "thresholds": {
+    "coffee-beans-1kg": 5,
+    "protein-vanilla-1kg": 5,
+    "wireless-earphones": 3,
+    "mobile-battery-10000": 5,
+    "laundry-detergent-refill": 10,
+    "dog-food-3kg": null,
+    "green-tea-2l-6": 8,
+    "usb-c-cable-1m": 10,
+    "yoga-mat-6mm": 3,
+    "cat-litter-7l": 6,
+    "hand-soap-refill": 10,
+    "desk-light-led": null
+  }
 }

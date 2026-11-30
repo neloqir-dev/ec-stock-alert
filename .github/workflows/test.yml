@@ -20,3 +20,8 @@ jobs:
           python-version: "3.12"
       - run: pip install pytest
       - run: pytest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 画面の計算部分のテスト
+        run: node --test tests/js/*.test.js

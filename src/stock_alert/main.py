@@ -195,6 +195,8 @@ def run(args: argparse.Namespace) -> int:
                 "updated_at": at,
                 "ok": len(snapshots),
                 "failed": [{"name": name, "reason": reason} for name, reason in failures],
+                # 画面に「残りわずか」の基準を出すため、商品ごとの設定も残す(未設定は null)
+                "thresholds": {product.id: product.low_stock for product in products},
             },
             ensure_ascii=False,
             indent=2,

@@ -28,7 +28,7 @@
     var lamp = document.getElementById("patrol-lamp");
     var text = document.getElementById("patrol-text");
     var button = document.getElementById("patrol-again");
-    var cards = Array.prototype.slice.call(document.querySelectorAll("#cards .card"));
+    var cards = Array.prototype.slice.call(document.querySelectorAll("#rows .row"));
     button.disabled = true;
     lamp.className = "patrol-lamp is-on";
 
@@ -42,7 +42,7 @@
         return;
       }
       cards[index].classList.add("is-checking");
-      text.textContent = "見回り中 " + (index + 1) + " / " + cards.length + "  " + cards[index].querySelector("h2").textContent;
+      text.textContent = "見回り中 " + (index + 1) + " / " + cards.length + "  " + cards[index].querySelector(".row-title").textContent;
       index += 1;
       setTimeout(next, reduceMotion ? 0 : CHECK_MS);
     })();
@@ -55,7 +55,7 @@
   });
 
   document.addEventListener("stock:changed", function (event) {
-    var card = document.querySelector('#cards .card[data-id="' + event.detail.id + '"]');
+    var card = document.querySelector('#rows .row[data-id="' + event.detail.id + '"]');
     if (card) card.classList.add("is-changed");
     if (event.detail.kind) {
       toast("通知の見本(Slack / Discord に届く内容)", event.detail.text, false);

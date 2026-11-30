@@ -29,6 +29,12 @@ CATALOG: list[SampleItem] = [
     SampleItem(Product("mobile-battery-10000", "【サンプル】モバイルバッテリー 10000mAh", "sample_b2", 5), "サンプル商店B", 25, 0.5),
     SampleItem(Product("laundry-detergent-refill", "【サンプル】洗濯洗剤 詰め替え 大容量", "sample_c1", 10), "サンプル商店C", 60, 1.4),
     SampleItem(Product("dog-food-3kg", "【サンプル】ドッグフード チキン 3kg", "sample_c2", None), "サンプル商店C", 20, 0.4, False),
+    SampleItem(Product("green-tea-2l-6", "【サンプル】緑茶 2L 6本入り", "sample_a3", 8), "サンプル商店A", 48, 1.1),
+    SampleItem(Product("usb-c-cable-1m", "【サンプル】USB-Cケーブル 1m", "sample_b3", 10), "サンプル商店B", 80, 1.6),
+    SampleItem(Product("yoga-mat-6mm", "【サンプル】ヨガマット 6mm", "sample_b4", 3), "サンプル商店B", 14, 0.2),
+    SampleItem(Product("cat-litter-7l", "【サンプル】猫砂 7L", "sample_c3", 6), "サンプル商店C", 36, 0.8),
+    SampleItem(Product("hand-soap-refill", "【サンプル】ハンドソープ 詰め替え", "sample_c4", 10), "サンプル商店C", 55, 1.2),
+    SampleItem(Product("desk-light-led", "【サンプル】LEDデスクライト", "sample_a4", None), "サンプル商店A", 10, 0.2, False),
 ]
 
 RESTOCK_RATE = 0.12  # 在庫切れの間、1回の確認ごとに入荷する確率
